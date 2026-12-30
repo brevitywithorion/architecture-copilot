@@ -1122,6 +1122,55 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Python | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| JavaScript | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_mdx_separately_from_markdown(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            mdx = {
+                "docs/intro.mdx": "# Intro\n\n<Callout>héllo</Callout>\n",
+                "docs/guides/nested/deep.mdx": "# 深い",
+                "docs/UPPER.MDX": "# Upper",
+            }
+            markdown_files = {"README.md": "# Readme", "docs/notes.markdown": "notes"}
+            for name, content in {**mdx, **markdown_files}.items():
+                write_file(root, name, content)
+            write_file(root, "docs/intro.mdx.bak", "backup")
+            write_file(root, "docs/intro.mdx~", "backup")
+            write_file(root, "node_modules/pkg/readme.mdx", "ignored")
+            write_file(root, "dist/page.MDX", "ignored")
+            write_file(root, "app.py", "x" * 40)
+
+            for name in mdx:
+                self.assertEqual(repo_inventory._language_for_path(Path(name)), "MDX")
+            for name in markdown_files:
+                self.assertEqual(repo_inventory._language_for_path(Path(name)), "Markdown")
+            self.assertIsNone(repo_inventory._language_for_path(Path("docs/intro.mdx.bak")))
+            self.assertIsNone(repo_inventory._language_for_path(Path("docs/intro.mdx~")))
+
+            inventory = repo_inventory.build_inventory(root)
+            mdx_bytes = sum(len(content.encode("utf-8")) for content in mdx.values())
+            markdown_bytes = sum(len(content.encode("utf-8")) for content in markdown_files.values())
+            rows = json.loads(repo_inventory.render_json(inventory))["language_distribution"]
+            by_language = {row["language"]: row for row in rows}
+            self.assertEqual(set(by_language), {"MDX", "Markdown", "Python"})
+            self.assertEqual((by_language["MDX"]["files"], by_language["MDX"]["bytes"]), (3, mdx_bytes))
+            self.assertEqual(
+                (by_language["Markdown"]["files"], by_language["Markdown"]["bytes"]),
+                (2, markdown_bytes),
+            )
+            self.assertEqual((by_language["Python"]["files"], by_language["Python"]["bytes"]), (1, 40))
+            self.assertEqual(
+                {language: row["share_percent"] for language, row in by_language.items()},
+                {"MDX": 50.0, "Markdown": 33.3, "Python": 16.7},
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn(
+                f"| MDX | 3 | {mdx_bytes} | {by_language['MDX']['share_percent']}% |", markdown
+            )
+            self.assertIn(
+                f"| Markdown | 2 | {markdown_bytes} | {by_language['Markdown']['share_percent']}% |",
+                markdown,
+            )
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
