@@ -500,6 +500,44 @@ class RepositoryInventoryTests(unittest.TestCase):
                 {path: ".NET" for path in manifests},
             )
 
+    def test_ruby_gemspec_manifests_in_json_and_markdown(self):
+        gemspecs = {"rails.gemspec", "gems/core/my-gem.gemspec", "nested/Upper.GEMSPEC", "lib/café.gemspec"}
+        ruby_files = {"Gemfile": "manifest", "gems/core/Gemfile.lock": "lockfile"}
+        excluded = {
+            ".gemspec",
+            "nested/.gemspec",
+            "rails.gemspec.bak",
+            "rails.gemspec~",
+            "rails.gemspec.orig",
+            "vendor/bundle/ignored.gemspec",
+            "node_modules/pkg/ignored.gemspec",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in gemspecs | set(ruby_files) | excluded | {"pyproject.toml"}:
+                write_file(root, path)
+
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(repo_inventory.main([str(root), "--format", "json"]), 0)
+            inventory = json.loads(output.getvalue())
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["manifests"]},
+                {**{path: "Ruby" for path in gemspecs}, "Gemfile": "Ruby", "pyproject.toml": "Python"},
+            )
+            self.assertEqual(
+                {item["path"]: item["ecosystem"] for item in inventory["lockfiles"]},
+                {"gems/core/Gemfile.lock": "Ruby"},
+            )
+
+            markdown = repo_inventory.render_markdown(inventory)
+            for path in gemspecs:
+                self.assertIn(f"| {path} | manifest | Ruby |", markdown)
+            for path, kind in ruby_files.items():
+                self.assertIn(f"| {path} | {kind} | Ruby |", markdown)
+            for path in excluded:
+                self.assertNotIn(f"| {path} | manifest |", markdown)
+                self.assertNotIn(f"| {path} | lockfile |", markdown)
+
     def test_go_workspace_manifests_in_json_and_markdown(self):
         manifests = {"go.work", "nested/go.work", "app/go.mod", "lib/go.mod"}
         lockfiles = {

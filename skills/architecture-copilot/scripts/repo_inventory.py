@@ -525,6 +525,8 @@ def _manifest_kind(path: Path) -> Optional[Tuple[str, str]]:
         return "manifest", "Python"
     if path.suffix.casefold() in {".csproj", ".fsproj", ".sln", ".slnx", ".vbproj"}:
         return "manifest", ".NET"
+    if name.endswith(".gemspec") and name != ".gemspec":
+        return "manifest", "Ruby"
     return None
 
 
