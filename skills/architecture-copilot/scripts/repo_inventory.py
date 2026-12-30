@@ -62,6 +62,7 @@ LANGUAGE_EXTENSIONS: Mapping[str, str] = {
     ".cjs": "JavaScript",
     ".clj": "Clojure",
     ".cljs": "Clojure",
+    ".cljc": "Clojure",
     ".cpp": "C++",
     ".cs": "C#",
     ".css": "CSS",

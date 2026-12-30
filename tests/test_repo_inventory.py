@@ -944,6 +944,43 @@ class RepositoryInventoryTests(unittest.TestCase):
             self.assertIn("| Python | 3 | 60 | 75.0% |", markdown)
             self.assertIn("| JavaScript | 1 | 50 | 25.0% |", markdown)
 
+    def test_language_distribution_counts_portable_clojure_sources(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            clojure = {
+                "src/core.clj": "(ns core)",
+                "web/app.cljs": "(ns app)",
+                "src/shared.cljc": "(def greeting '你好')",
+                "src/upper.CLJC": "(def a 1)",
+                "src/mixed.CljC": "",
+            }
+            for name, content in clojure.items():
+                write_file(root, name, content)
+            write_file(root, "examples/shared.cljc.example", "not Clojure")
+            write_file(root, "node_modules/ignored.cljc", "ignored")
+            write_file(root, "target/ignored.CLJC", "ignored")
+            write_file(root, "other.py", "x" * 50)
+
+            for name in clojure:
+                self.assertEqual(repo_inventory._language_for_path(Path(name)), "Clojure")
+            self.assertIsNone(
+                repo_inventory._language_for_path(Path("examples/shared.cljc.example"))
+            )
+
+            inventory = repo_inventory.build_inventory(root)
+            clojure_bytes = sum(len(content.encode("utf-8")) for content in clojure.values())
+            expected = [
+                {"language": "Clojure", "files": 5, "bytes": clojure_bytes, "share_percent": 83.3},
+                {"language": "Python", "files": 1, "bytes": 50, "share_percent": 16.7},
+            ]
+            self.assertEqual(
+                json.loads(repo_inventory.render_json(inventory))["language_distribution"],
+                expected,
+            )
+            markdown = repo_inventory.render_markdown(inventory)
+            self.assertIn(f"| Clojure | 5 | {clojure_bytes} | 83.3% |", markdown)
+            self.assertIn("| Python | 1 | 50 | 16.7% |", markdown)
+
     def test_language_distribution_counts_erlang_modules_and_headers(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
